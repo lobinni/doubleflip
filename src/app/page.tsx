@@ -28,10 +28,19 @@ function GameApp() {
     }));
     setParticles(newParticles);
 
-    fetch("/api/leaderboard")
-      .then(res => res.json())
-      .then(data => setTotalGames(data.leaderboard?.length || 0))
-      .catch(() => {});
+    // Read total games from on-chain
+    import("genlayer-js").then(({ createClient }) => {
+      import("genlayer-js/chains").then(({ studionet }) => {
+        const c = createClient({ chain: studionet, endpoint: "https://studio.genlayer.com/api" });
+        c.readContract({
+          address: "0x21Cdae1422D8d620e9793ac7048c84B8a94441a1" as `0x${string}`,
+          functionName: "get_total_games",
+          args: [],
+        }).then((r: unknown) => {
+          setTotalGames(typeof r === "number" ? r : Number(r) || 0);
+        }).catch(() => {});
+      });
+    }).catch(() => {});
   }, []);
 
   function handleStartGame() {
