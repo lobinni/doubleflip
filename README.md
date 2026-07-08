@@ -2,7 +2,9 @@
 
 Match pairs of GenLayer cats with provably random cards, AI-powered anti-cheat, and immutable leaderboards — fully on-chain.
 
-**Live Contract:** [`0x21Cdae1422D8d620e9793ac7048c84B8a94441a1`](https://explorer-studio.genlayer.com/address/0x21Cdae1422D8d620e9793ac7048c84B8a94441a1)
+**🌐 Live App:** [doubleflip.vercel.app](https://doubleflip.vercel.app)
+
+**⛓️ Contract:** [`0x21Cdae1422D8d620e9793ac7048c84B8a94441a1`](https://explorer-studio.genlayer.com/address/0x21Cdae1422D8d620e9793ac7048c84B8a94441a1)
 
 ---
 
