@@ -10,7 +10,7 @@ import type { GameResult } from "@/components/GameBoard";
 type Screen = "menu" | "playing" | "complete" | "leaderboard";
 
 function GameApp() {
-  const { isConnected, shortAddress, connect, disconnect, isLoading, contractAddress, walletType } = useWallet();
+  const { isConnected, shortAddress, connect, disconnect, isLoading, error: walletError, contractAddress } = useWallet();
   const [screen, setScreen] = useState<Screen>("menu");
   const [gridSize, setGridSize] = useState(4);
   const [playerName, setPlayerName] = useState("");
@@ -119,7 +119,7 @@ function GameApp() {
                 >
                   <div className="w-2 h-2 bg-emerald-400 rounded-full" />
                   <span className="text-[10px] text-gray-300 font-mono">{shortAddress}</span>
-                  {walletType === "metamask" && <span className="text-[10px]">🦊</span>}
+                  <span className="text-[10px]">🦊</span>
                 </button>
               ) : (
                 <button
@@ -127,7 +127,7 @@ function GameApp() {
                   disabled={isLoading}
                   className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 rounded-full text-[10px] font-medium text-white transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  {isLoading ? "..." : "Connect"}
+                  {isLoading ? "..." : "🦊 Connect"}
                 </button>
               )}
             </div>
@@ -214,8 +214,11 @@ function GameApp() {
                   disabled={isLoading}
                   className="w-full py-4 bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white rounded-xl font-bold text-lg hover:from-indigo-500 hover:via-purple-500 hover:to-pink-500 transition-all shadow-lg shadow-indigo-500/25 hover:shadow-indigo-500/40 hover:scale-[1.02] active:scale-[0.98] animate-pulse-glow cursor-pointer disabled:opacity-50"
                 >
-                  {isLoading ? "Connecting..." : isConnected ? "🎮 Start Game" : "🔗 Connect & Play"}
+                  {isLoading ? "Connecting MetaMask..." : isConnected ? "🎮 Start Game" : "🦊 Connect MetaMask & Play"}
                 </button>
+                {walletError && (
+                  <p className="text-xs text-red-400 text-center mt-2">{walletError}</p>
+                )}
 
                 {/* Leaderboard Button */}
                 <button
