@@ -20,10 +20,10 @@ export const CAT_TYPES = [
   { id: "vampire_cat", name: "Vampire Cat", emoji: "🧛🐱", color: "#7c3aed" },
 ] as const;
 
-export type CatType = typeof CAT_TYPES[number];
+export type CatType = (typeof CAT_TYPES)[number];
 
 export function getCatById(id: string): CatType | undefined {
-  return CAT_TYPES.find(c => c.id === id);
+  return CAT_TYPES.find((c) => c.id === id);
 }
 
 export interface Card {
@@ -33,41 +33,73 @@ export interface Card {
   isMatched: boolean;
 }
 
-export interface GameState {
-  gameId: string;
-  cards: Card[];
-  gridSize: number;
+export interface GameResult {
   moves: number;
+  timeSeconds: number;
   pairsFound: number;
   totalPairs: number;
-  startTime: number;
-  elapsedTime: number;
-  status: "waiting" | "playing" | "completed";
-  seedHash: string;
-  txHash?: string;
+  score: number;
+  gridSize: number;
+  onChainGameId: string | null;
 }
 
-// Constants matching contract
-export const SPEED_BONUS_THRESHOLD = 30; // seconds
+// Constants
+export const SPEED_BONUS_THRESHOLD = 30;
 export const GRID_SIZES = [4, 6] as const;
 
-// Generate cards locally (client-side preview)
+// ══════════════════════════════════════════════
+// Deterministic board generation — mirrors the contract's _make_cards
+// This is used ONLY as a fallback when the contract is unavailable.
+// When on-chain, the client MUST use the contract-created board.
+// ══════════════════════════════════════════════
+
+function hashSeed(seed: string): string {
+  let h = BigInt(0);
+  for (const ch of seed) {
+    h = (h * BigInt(131) + BigInt(ch.charCodeAt(0))) & BigInt("0xFFFFFFFFFFFFFFFF");
+  }
+  let out = "";
+  for (let i = 0; i < 64; i++) {
+    h = (h * BigInt("6364136223846793005") + BigInt("1442695040888963407")) & BigInt("0xFFFFFFFFFFFFFFFF");
+    out += "0123456789abcdef"[Number((h >> BigInt(60)) & BigInt(0xF))];
+  }
+  return out;
+}
+
+export function generateContractBoard(seed: string, gameId: string, gridSize: number): string[] {
+  const numPairs = (gridSize * gridSize) / 2;
+  const h = hashSeed(seed + "_" + gameId);
+
+  const picked: string[] = [];
+  for (let i = 0; i < numPairs; i++) {
+    const idx = parseInt(h.slice(i * 2, i * 2 + 2), 16) % CAT_TYPES.length;
+    picked.push(CAT_TYPES[idx].id);
+  }
+
+  const cards = [...picked, ...picked];
+
+  const sh = hashSeed("shuffle_" + h);
+  const n = cards.length;
+  for (let i = n - 1; i > 0; i--) {
+    const j = parseInt(sh.slice((i * 2) % 60, ((i * 2) % 60) + 2), 16) % (i + 1);
+    [cards[i], cards[j]] = [cards[j], cards[i]];
+  }
+
+  return cards;
+}
+
+// Fallback local board for when contract is unavailable
 export function generateLocalBoard(gridSize: number): Card[] {
   const numPairs = (gridSize * gridSize) / 2;
-  const seed = Date.now().toString() + Math.random().toString();
-
-  // Select random cats
   const shuffledCats = [...CAT_TYPES].sort(() => Math.random() - 0.5);
   const selected = shuffledCats.slice(0, numPairs);
 
-  // Create pairs
   const cardPairs: string[] = [];
-  selected.forEach(cat => {
+  selected.forEach((cat) => {
     cardPairs.push(cat.id);
     cardPairs.push(cat.id);
   });
 
-  // Shuffle
   for (let i = cardPairs.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [cardPairs[i], cardPairs[j]] = [cardPairs[j], cardPairs[i]];
@@ -81,11 +113,21 @@ export function generateLocalBoard(gridSize: number): Card[] {
   }));
 }
 
+// Convert contract card array to Card objects
+export function contractCardsToCards(contractCards: string[]): Card[] {
+  return contractCards.map((catId, index) => ({
+    index,
+    catId,
+    isFlipped: false,
+    isMatched: false,
+  }));
+}
+
 // Calculate score matching contract formula
 export function calculateScore(
-  pairsFound: number, 
-  moves: number, 
-  timeSeconds: number, 
+  pairsFound: number,
+  moves: number,
+  timeSeconds: number,
   gridSize: number = 4
 ): { score: number; speedBonus: boolean; isPerfect: boolean } {
   const totalPairs = (gridSize * gridSize) / 2;
@@ -94,13 +136,12 @@ export function calculateScore(
   const timePenalty = timeSeconds * 5;
   let score = Math.max(0, baseScore - movePenalty - timePenalty);
 
-  // Speed bonus: ×1.5 if completed in under 30 seconds
-  const speedBonus = timeSeconds <= SPEED_BONUS_THRESHOLD && pairsFound === totalPairs;
+  const speedBonus =
+    timeSeconds <= SPEED_BONUS_THRESHOLD && pairsFound === totalPairs;
   if (speedBonus) {
     score = Math.floor(score * 1.5);
   }
 
-  // Perfect game bonus: ×1.25 if minimum moves
   const isPerfect = moves === totalPairs && pairsFound === totalPairs;
   if (isPerfect) {
     score = Math.floor(score * 1.25);
@@ -109,38 +150,26 @@ export function calculateScore(
   return { score, speedBonus, isPerfect };
 }
 
-// Legacy function for backward compatibility
-export function calculateScoreSimple(pairsFound: number, moves: number, timeSeconds: number): number {
-  return calculateScore(pairsFound, moves, timeSeconds).score;
-}
-
 export function formatTime(seconds: number): string {
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-// AI Review verdict types (matching contract)
+// AI Review verdict types
 export type Verdict = "clean" | "suspicious" | "cheating" | "no_data";
 export type Penalty = "none" | "warning" | "streak_reset" | "ban";
 
-export interface AIReview {
-  verdict: Verdict;
-  confidence: number;
-  reason: string;
-  rule_triggered: string;
-  evidence: string[];
-  penalty: Penalty;
-  reviewed_at?: number;
-}
-
-export function getDefaultAIReview(): AIReview {
-  return {
-    verdict: "clean",
-    confidence: 0,
-    reason: "",
-    rule_triggered: "",
-    evidence: [],
-    penalty: "none",
-  };
+// Leaderboard entry
+export interface LeaderboardEntry {
+  game_id: string;
+  player: string;
+  address: string;
+  score: number;
+  moves: number;
+  time: number;
+  pairs: number;
+  grid: number;
+  speed_bonus: boolean;
+  is_perfect: boolean;
 }

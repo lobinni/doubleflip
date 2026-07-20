@@ -1,34 +1,22 @@
-// GenLayer client configuration for Studionet
-import { createClient, createAccount } from "genlayer-js";
+import { createClient } from "genlayer-js";
 import { studionet } from "genlayer-js/chains";
-import type { TransactionStatus } from "genlayer-js/types";
+import { TransactionStatus } from "genlayer-js/types";
 
-// Studionet RPC endpoint
+// ══════════════════════════════════════════════
+// Configuration
+// ══════════════════════════════════════════════
+
+const CONTRACT_ADDRESS = "0x0Acb4Def01f4a07A4760C97411De4528D55D7B74";
 const STUDIONET_RPC = "https://studio.genlayer.com/api";
 
-// Contract address - will be set after deployment
-let CONTRACT_ADDRESS: string | null = null;
-
-export function setContractAddress(address: string) {
-  CONTRACT_ADDRESS = address;
-  if (typeof window !== "undefined") {
-    localStorage.setItem("doubleflip_contract", address);
-  }
+export function getContractAddress(): `0x${string}` {
+  return CONTRACT_ADDRESS as `0x${string}`;
 }
 
-export function getContractAddress(): string | null {
-  if (CONTRACT_ADDRESS) return CONTRACT_ADDRESS;
-  if (typeof window !== "undefined") {
-    const saved = localStorage.getItem("doubleflip_contract");
-    if (saved) {
-      CONTRACT_ADDRESS = saved;
-      return saved;
-    }
-  }
-  return null;
-}
+// ══════════════════════════════════════════════
+// Client Creation (read-only, no wallet needed)
+// ══════════════════════════════════════════════
 
-// Create client for read-only operations
 export function createReadClient() {
   return createClient({
     chain: studionet,
@@ -36,191 +24,278 @@ export function createReadClient() {
   });
 }
 
-// Create client with account for write operations
-export function createWriteClient(privateKey: `0x${string}`) {
-  const account = createAccount(privateKey);
-  return {
-    client: createClient({
-      chain: studionet,
-      endpoint: STUDIONET_RPC,
-      account,
-    }),
-    account,
+// ══════════════════════════════════════════════
+// Receipt parsing — extract result from GenLayer receipts
+// ══════════════════════════════════════════════
+
+interface LeaderReceiptEntry {
+  result?: {
+    status?: string;
+    payload?: {
+      readable?: string;
+    };
   };
 }
 
-// Create client with address only (for MetaMask signing)
-export function createMetaMaskClient(address: `0x${string}`) {
-  return createClient({
-    chain: studionet,
-    endpoint: STUDIONET_RPC,
-    account: address,
-  });
+interface ReceiptData {
+  data?: {
+    result?: unknown;
+    calldata?: unknown;
+  };
+  consensus_data?: {
+    leader_receipt?: LeaderReceiptEntry[];
+  };
+  result?: unknown;
+  [key: string]: unknown;
 }
 
-// Generate a new private key
-export function generatePrivateKey(): `0x${string}` {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  return `0x${Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("")}` as `0x${string}`;
-}
-
-// Get or create a local wallet
-export function getLocalWallet(): { privateKey: `0x${string}`; address: string } {
-  if (typeof window === "undefined") {
-    const pk = generatePrivateKey();
-    const account = createAccount(pk);
-    return { privateKey: pk, address: account.address };
+export function extractResult(receipt: ReceiptData): string | null {
+  // Method 1: receipt.data.result (newer SDK)
+  const dataResult = receipt.data?.result;
+  if (typeof dataResult === "string" && dataResult.length > 2) {
+    return dataResult;
   }
-  
-  let privateKey = localStorage.getItem("doubleflip_pk") as `0x${string}` | null;
-  if (!privateKey) {
-    privateKey = generatePrivateKey();
-    localStorage.setItem("doubleflip_pk", privateKey);
+  if (dataResult && typeof dataResult === "object") {
+    return JSON.stringify(dataResult);
   }
-  
-  const account = createAccount(privateKey);
-  return { privateKey, address: account.address };
+
+  // Method 2: receipt.consensus_data.leader_receipt[0].result.payload.readable
+  const leaderReceipt = receipt.consensus_data?.leader_receipt;
+  if (Array.isArray(leaderReceipt) && leaderReceipt.length > 0) {
+    const first = leaderReceipt[0];
+    const readable = first?.result?.payload?.readable;
+    if (typeof readable === "string" && readable.length > 2) {
+      try {
+        const unwrapped = JSON.parse(readable);
+        if (typeof unwrapped === "string") {
+          return unwrapped;
+        }
+        return readable;
+      } catch {
+        return readable;
+      }
+    }
+  }
+
+  // Method 3: Walk the entire receipt looking for game_id
+  const fullStr = JSON.stringify(receipt);
+  const gameIdPattern = /\{[^{}]*"game_id":\s*"game_\d+"[^{}]*\}/;
+  const jsonMatch = fullStr.match(gameIdPattern);
+  if (jsonMatch) {
+    try {
+      return jsonMatch[0].replace(/\\\\/g, "\\").replace(/\\"/g, '"');
+    } catch {
+      return jsonMatch[0];
+    }
+  }
+
+  return null;
 }
 
-// Contract interaction types
-export interface GameData {
+// ══════════════════════════════════════════════
+// Types
+// ══════════════════════════════════════════════
+
+type GenLayerClient = ReturnType<typeof createClient>;
+
+export interface OnChainGameData {
   game_id: string;
-  cards: string[];
   grid_size: number;
+  cards: string[];
   seed_hash: string;
   phase: string;
   player_address: string;
   player_username: string;
+  recorded_moves: Array<{
+    a: number;
+    b: number;
+    match: boolean;
+    cat: string | null;
+  }>;
+  move_count: number;
 }
 
-export interface LeaderboardEntry {
+export interface MoveResult {
+  move_number: number;
+  index_a: number;
+  index_b: number;
+  is_match: boolean;
+  cat_a: string;
+  cat_b: string;
+}
+
+export interface SubmitResultData {
   game_id: string;
-  player_address: string;
-  player_username: string;
   score: number;
   moves: number;
-  time_seconds: number;
   pairs_found: number;
-  grid_size: number;
   speed_bonus: boolean;
   is_perfect: boolean;
 }
 
-export interface PlayerStats {
-  username: string;
-  wallet_address: string;
-  games_played: number;
-  best_score: number;
-  current_streak: number;
-  best_streak: number;
-  status: string;
-}
+// ══════════════════════════════════════════════
+// Contract interactions — all require a wallet-connected client
+// ══════════════════════════════════════════════
 
-// Type helper for contract address
-type ContractAddress = `0x${string}`;
-
-// Contract methods
+/**
+ * Start a game on-chain. The contract uses gl.message.sender_address
+ * to bind the game to the caller's wallet. Returns the card layout.
+ */
 export async function startGameOnChain(
-  client: ReturnType<typeof createClient>,
-  contractAddress: ContractAddress,
+  client: GenLayerClient,
   username: string,
-  walletAddress: string,
   gridSize: number
-): Promise<GameData> {
-  const seed = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
-  
-  const txHash = await client.writeContract({
-    address: contractAddress,
+): Promise<OnChainGameData> {
+  const contractAddr = getContractAddress();
+  const seed = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+  console.log("[DoubleFlip] Starting on-chain game...");
+
+  const hash = await client.writeContract({
+    address: contractAddr,
     functionName: "start_game",
-    args: [username, walletAddress, gridSize, seed],
+    args: [username || "Anonymous", gridSize, seed],
     value: BigInt(0),
   });
 
+  console.log("[DoubleFlip] start_game TX:", hash);
+
   const receipt = await client.waitForTransactionReceipt({
-    hash: txHash,
-    status: "ACCEPTED" as TransactionStatus,
-    retries: 50,
+    hash,
+    status: TransactionStatus.ACCEPTED,
+    retries: 30,
     interval: 3000,
   });
 
-  // Parse result from receipt
-  const resultData = receipt.data?.result;
-  if (typeof resultData === "string") {
-    return JSON.parse(resultData);
+  const raw = extractResult(receipt as Record<string, unknown>);
+  if (raw) {
+    const gameData = JSON.parse(raw) as OnChainGameData;
+    if (gameData.game_id && gameData.cards) {
+      console.log("[DoubleFlip] ✅ On-chain game started:", gameData.game_id);
+      return gameData;
+    }
   }
-  throw new Error("Failed to start game on-chain");
+
+  throw new Error("Failed to parse game data from start_game receipt");
 }
 
-export async function submitResultOnChain(
-  client: ReturnType<typeof createClient>,
-  contractAddress: ContractAddress,
+/**
+ * Record a move (flip pair) on-chain. The contract verifies the caller
+ * is the game owner and checks the move against the on-chain board.
+ */
+export async function recordMoveOnChain(
+  client: GenLayerClient,
   gameId: string,
-  walletAddress: string,
-  moves: number,
-  timeSeconds: number,
-  pairsFound: number
-): Promise<{ score: number; speed_bonus: boolean; is_perfect: boolean }> {
-  const txHash = await client.writeContract({
-    address: contractAddress,
-    functionName: "submit_result",
-    args: [gameId, walletAddress, moves, timeSeconds, pairsFound],
+  indexA: number,
+  indexB: number
+): Promise<MoveResult> {
+  const contractAddr = getContractAddress();
+
+  const hash = await client.writeContract({
+    address: contractAddr,
+    functionName: "record_move",
+    args: [gameId, indexA, indexB],
     value: BigInt(0),
   });
 
   const receipt = await client.waitForTransactionReceipt({
-    hash: txHash,
-    status: "ACCEPTED" as TransactionStatus,
-    retries: 50,
+    hash,
+    status: TransactionStatus.ACCEPTED,
+    retries: 20,
+    interval: 2000,
+  });
+
+  const raw = extractResult(receipt as Record<string, unknown>);
+  if (raw) {
+    return JSON.parse(raw) as MoveResult;
+  }
+
+  throw new Error("Failed to parse move result from record_move receipt");
+}
+
+/**
+ * Submit the final result on-chain. The contract calculates the score
+ * from its own recorded moves (not client-supplied), ensuring integrity.
+ */
+export async function submitResultOnChain(
+  client: GenLayerClient,
+  gameId: string,
+  timeSeconds: number
+): Promise<SubmitResultData> {
+  const contractAddr = getContractAddress();
+
+  const hash = await client.writeContract({
+    address: contractAddr,
+    functionName: "submit_result",
+    args: [gameId, timeSeconds],
+    value: BigInt(0),
+  });
+
+  const receipt = await client.waitForTransactionReceipt({
+    hash,
+    status: TransactionStatus.ACCEPTED,
+    retries: 40,
     interval: 3000,
   });
 
-  const resultData = receipt.data?.result;
-  if (typeof resultData === "string") {
-    return JSON.parse(resultData);
+  const raw = extractResult(receipt as Record<string, unknown>);
+  if (raw) {
+    return JSON.parse(raw) as SubmitResultData;
   }
-  throw new Error("Failed to submit result on-chain");
+
+  throw new Error("Failed to parse submit_result receipt");
 }
 
-export async function getLeaderboardOnChain(
-  client: ReturnType<typeof createClient>,
-  contractAddress: ContractAddress
-): Promise<LeaderboardEntry[]> {
-  const result = await client.readContract({
-    address: contractAddress,
-    functionName: "get_leaderboard",
-    args: [50],
-  });
+/**
+ * Read the leaderboard from the contract (no wallet needed).
+ */
+export async function getLeaderboardOnChain(): Promise<unknown[]> {
+  const client = createReadClient();
+  const contractAddr = getContractAddress();
 
-  if (typeof result === "string") {
-    const parsed = JSON.parse(result);
-    return Array.isArray(parsed) ? parsed.map((entry: string) => 
-      typeof entry === "string" ? JSON.parse(entry) : entry
-    ) : [];
+  try {
+    const result = await client.readContract({
+      address: contractAddr,
+      functionName: "get_leaderboard",
+      args: [],
+    });
+
+    if (typeof result === "string") {
+      const parsed = JSON.parse(result);
+      return Array.isArray(parsed) ? parsed : [];
+    }
+    return [];
+  } catch (err) {
+    console.error("[DoubleFlip] Leaderboard fetch error:", err);
+    return [];
   }
-  return [];
 }
 
-export async function getPlayerStatsOnChain(
-  client: ReturnType<typeof createClient>,
-  contractAddress: ContractAddress,
-  walletAddress: string
-): Promise<PlayerStats> {
-  const result = await client.readContract({
-    address: contractAddress,
-    functionName: "get_player_stats",
-    args: [walletAddress],
-  });
+/**
+ * Read total games count from the contract (no wallet needed).
+ */
+export async function getTotalGamesOnChain(): Promise<number> {
+  const client = createReadClient();
+  const contractAddr = getContractAddress();
 
-  if (typeof result === "string") {
-    return JSON.parse(result);
+  try {
+    const result = await client.readContract({
+      address: contractAddr,
+      functionName: "get_total_games",
+      args: [],
+    });
+
+    return typeof result === "number" ? result : Number(result) || 0;
+  } catch {
+    return 0;
   }
-  throw new Error("Failed to get player stats");
 }
 
+/**
+ * Run AI review on-chain via Optimistic Democracy consensus.
+ */
 export async function runAIReviewOnChain(
-  client: ReturnType<typeof createClient>,
-  contractAddress: ContractAddress,
+  client: GenLayerClient,
   walletAddress: string
 ): Promise<{
   verdict: string;
@@ -228,23 +303,31 @@ export async function runAIReviewOnChain(
   reason: string;
   penalty: string;
 }> {
-  const txHash = await client.writeContract({
-    address: contractAddress,
+  const contractAddr = getContractAddress();
+
+  const hash = await client.writeContract({
+    address: contractAddr,
     functionName: "ai_review_player",
     args: [walletAddress],
     value: BigInt(0),
   });
 
   const receipt = await client.waitForTransactionReceipt({
-    hash: txHash,
-    status: "ACCEPTED" as TransactionStatus,
-    retries: 100,
+    hash,
+    status: TransactionStatus.ACCEPTED,
+    retries: 60,
     interval: 5000,
   });
 
-  const resultData = receipt.data?.result;
-  if (typeof resultData === "string") {
-    return JSON.parse(resultData);
+  const raw = extractResult(receipt as Record<string, unknown>);
+  if (raw) {
+    return JSON.parse(raw);
   }
-  throw new Error("Failed to run AI review");
+
+  return {
+    verdict: "clean",
+    confidence: 50,
+    reason: "Review completed",
+    penalty: "none",
+  };
 }

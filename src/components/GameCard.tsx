@@ -1,6 +1,4 @@
-"use client";
-
-import { getCatById } from "@/lib/game-logic";
+import { getCatById } from "../lib/game-logic";
 
 interface GameCardProps {
   catId: string;
@@ -11,33 +9,122 @@ interface GameCardProps {
   index: number;
 }
 
-const CAT_VISUALS: Record<string, { bg: string; icon: string; pattern: string }> = {
-  astro_cat: { bg: "from-indigo-500 to-purple-600", icon: "🚀", pattern: "✨🌟⭐" },
-  ninja_cat: { bg: "from-gray-800 to-gray-900", icon: "🥷", pattern: "🌙💫⚡" },
-  wizard_cat: { bg: "from-violet-500 to-purple-700", icon: "🧙", pattern: "✨🔮💎" },
-  pirate_cat: { bg: "from-amber-500 to-orange-600", icon: "🏴‍☠️", pattern: "💰🗡️🦜" },
-  robot_cat: { bg: "from-blue-500 to-cyan-500", icon: "🤖", pattern: "⚙️🔧💡" },
-  dragon_cat: { bg: "from-red-500 to-orange-500", icon: "🐉", pattern: "🔥💥🌋" },
-  angel_cat: { bg: "from-yellow-300 to-amber-400", icon: "😇", pattern: "☁️🌈💛" },
-  devil_cat: { bg: "from-red-600 to-red-800", icon: "😈", pattern: "🔥👹💀" },
-  chef_cat: { bg: "from-emerald-400 to-green-600", icon: "👨‍🍳", pattern: "🍳🧁🍕" },
-  detective_cat: { bg: "from-gray-500 to-gray-700", icon: "🕵️", pattern: "🔍🗝️📋" },
-  cowboy_cat: { bg: "from-amber-700 to-yellow-800", icon: "🤠", pattern: "🌵🐴🏜️" },
-  samurai_cat: { bg: "from-red-800 to-red-900", icon: "⚔️", pattern: "🎌🏯🌸" },
-  viking_cat: { bg: "from-blue-700 to-indigo-900", icon: "🪓", pattern: "⛵🛡️❄️" },
-  pharaoh_cat: { bg: "from-yellow-500 to-amber-600", icon: "👑", pattern: "🏛️🐫☀️" },
-  knight_cat: { bg: "from-gray-600 to-slate-800", icon: "🛡️", pattern: "⚔️🏰🐎" },
-  alien_cat: { bg: "from-green-400 to-emerald-600", icon: "👽", pattern: "🛸🌍💚" },
-  zombie_cat: { bg: "from-lime-600 to-green-800", icon: "🧟", pattern: "🧠💀🌿" },
-  vampire_cat: { bg: "from-purple-700 to-violet-900", icon: "🧛", pattern: "🦇🌙🩸" },
+const CAT_VISUALS: Record<
+  string,
+  { bg: string; icon: string; pattern: string }
+> = {
+  astro_cat: {
+    bg: "from-indigo-500 to-purple-600",
+    icon: "🚀",
+    pattern: "✨🌟⭐",
+  },
+  ninja_cat: {
+    bg: "from-gray-800 to-gray-900",
+    icon: "🥷",
+    pattern: "🌙💫⚡",
+  },
+  wizard_cat: {
+    bg: "from-violet-500 to-purple-700",
+    icon: "🧙",
+    pattern: "✨🔮💎",
+  },
+  pirate_cat: {
+    bg: "from-amber-500 to-orange-600",
+    icon: "🏴‍☠️",
+    pattern: "💰🗡️🦜",
+  },
+  robot_cat: {
+    bg: "from-blue-500 to-cyan-500",
+    icon: "🤖",
+    pattern: "⚙️🔧💡",
+  },
+  dragon_cat: {
+    bg: "from-red-500 to-orange-500",
+    icon: "🐉",
+    pattern: "🔥💥🌋",
+  },
+  angel_cat: {
+    bg: "from-yellow-300 to-amber-400",
+    icon: "😇",
+    pattern: "☁️🌈💛",
+  },
+  devil_cat: {
+    bg: "from-red-600 to-red-800",
+    icon: "😈",
+    pattern: "🔥👹💀",
+  },
+  chef_cat: {
+    bg: "from-emerald-400 to-green-600",
+    icon: "👨‍🍳",
+    pattern: "🍳🧁🍕",
+  },
+  detective_cat: {
+    bg: "from-gray-500 to-gray-700",
+    icon: "🕵️",
+    pattern: "🔍🗝️📋",
+  },
+  cowboy_cat: {
+    bg: "from-amber-700 to-yellow-800",
+    icon: "🤠",
+    pattern: "🌵🐴🏜️",
+  },
+  samurai_cat: {
+    bg: "from-red-800 to-red-900",
+    icon: "⚔️",
+    pattern: "🎌🏯🌸",
+  },
+  viking_cat: {
+    bg: "from-blue-700 to-indigo-900",
+    icon: "🪓",
+    pattern: "⛵🗡️❄️",
+  },
+  pharaoh_cat: {
+    bg: "from-yellow-500 to-amber-600",
+    icon: "👑",
+    pattern: "🏛️🐪☀️",
+  },
+  knight_cat: {
+    bg: "from-gray-600 to-slate-800",
+    icon: "🛡️",
+    pattern: "⚔️🏰🐎",
+  },
+  alien_cat: {
+    bg: "from-green-400 to-emerald-600",
+    icon: "👽",
+    pattern: "🛸🌍💚",
+  },
+  zombie_cat: {
+    bg: "from-lime-600 to-green-800",
+    icon: "🧟",
+    pattern: "🧠💀🌿",
+  },
+  vampire_cat: {
+    bg: "from-purple-700 to-violet-900",
+    icon: "🧛",
+    pattern: "🦇🌙🩸",
+  },
 };
 
-export default function GameCard({ catId, isFlipped, isMatched, onClick, disabled, index }: GameCardProps) {
+export default function GameCard({
+  catId,
+  isFlipped,
+  isMatched,
+  onClick,
+  disabled,
+  index,
+}: GameCardProps) {
   const cat = getCatById(catId);
-  const visual = CAT_VISUALS[catId] || { bg: "from-gray-500 to-gray-700", icon: "🐱", pattern: "✨" };
+  const visual = CAT_VISUALS[catId] || {
+    bg: "from-gray-500 to-gray-700",
+    icon: "🐱",
+    pattern: "✨",
+  };
 
   return (
-    <div className="perspective-1000" style={{ animationDelay: `${index * 50}ms` }}>
+    <div
+      className="perspective-1000"
+      style={{ animationDelay: `${index * 50}ms` }}
+    >
       <button
         onClick={onClick}
         disabled={disabled || isMatched}
@@ -58,7 +145,9 @@ export default function GameCard({ catId, isFlipped, isMatched, onClick, disable
           <div className="w-full h-full rounded-xl bg-gradient-to-br from-indigo-600 via-purple-600 to-pink-500 flex items-center justify-center border-2 border-purple-400/30 shadow-lg shadow-purple-500/20">
             <div className="text-center">
               <div className="text-3xl sm:text-4xl mb-1 animate-float">🐱</div>
-              <div className="text-[9px] sm:text-[10px] font-bold text-white/70 tracking-widest uppercase">FlipIt</div>
+              <div className="text-[9px] sm:text-[10px] font-bold text-white/70 tracking-widest uppercase">
+                FlipIt
+              </div>
             </div>
             <div className="absolute inset-0 rounded-xl bg-gradient-to-br from-white/10 to-transparent" />
           </div>
@@ -72,12 +161,19 @@ export default function GameCard({ catId, isFlipped, isMatched, onClick, disable
             ${isMatched ? "ring-2 ring-green-400 shadow-lg shadow-green-400/30" : ""}
           `}
         >
-          <div className={`w-full h-full rounded-xl bg-gradient-to-br ${visual.bg} flex flex-col items-center justify-center border-2 ${isMatched ? "border-green-400/50" : "border-white/20"} shadow-lg relative overflow-hidden`}>
+          <div
+            className={`w-full h-full rounded-xl bg-gradient-to-br ${visual.bg} flex flex-col items-center justify-center border-2 ${isMatched ? "border-green-400/50" : "border-white/20"} shadow-lg relative overflow-hidden`}
+          >
             {/* Pattern overlay */}
             <div className="absolute inset-0 opacity-10 text-4xl flex flex-wrap items-center justify-center gap-2 p-2">
-              {visual.pattern.split("").filter(c => c.trim()).map((p, i) => (
-                <span key={i} className="block">{p}</span>
-              ))}
+              {visual.pattern
+                .split("")
+                .filter((c) => c.trim())
+                .map((p, i) => (
+                  <span key={i} className="block">
+                    {p}
+                  </span>
+                ))}
             </div>
 
             {/* Cat icon */}
